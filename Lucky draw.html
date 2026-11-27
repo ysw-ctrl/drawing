@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>課堂抽卡積分對戰系統</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Canvas Confetti 紙花特效庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- 引入 FontAwesome 圖示庫 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 引入 Google Fonts 思源黑體與圓體風格 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #f0f4ff 0%, #e0e7ff 50%, #f3e8ff 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 3D 翻牌動畫核心樣式 */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-style: preserve-3d;
+        }
+        .card-flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 1.5rem;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.25);
+        }
+        .card-back {
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%);
+            border: 4px solid #818cf8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .card-back:hover {
+            transform: translateY(-10px) scale(1.03);
+            box-shadow: 0 20px 40px rgba(99, 102, 241, 0.5);
+            border-color: #fde047;
+        }
+        .card-front {
+            transform: rotateY(180deg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        /* 卡牌等級特效 */
+        .tier-1 {
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            border: 6px solid #94a3b8;
+            color: #334155;
+        }
+        .tier-2 {
+            background: linear-gradient(135deg, #eff6ff 0%, #bfdbfe 100%);
+            border: 6px solid #3b82f6;
+            color: #1e3a8a;
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.6);
+        }
+        .tier-3 {
+            background: linear-gradient(135deg, #fefce8 0%, #fef08a 50%, #fde047 100%);
+            border: 6px solid #eab308;
+            color: #713f12;
+            box-shadow: 0 0 45px rgba(234, 179, 8, 0.9);
+            animation: pulse-gold 1.5s infinite alternate;
+        }
+
+        @keyframes pulse-gold {
+            from { box-shadow: 0 0 25px rgba(234, 179, 8, 0.7); }
+            to { box-shadow: 0 0 55px rgba(250, 204, 21, 1); }
+        }
+
+        /* 滾動動畫與微互動 */
+        @keyframes bounce-in {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-bounce-in {
+            animation: bounce-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 select-none pb-12">
+
+    <!-- 頂部導航列 -->
+    <header class="bg-white/90 backdrop-blur-md shadow-sm sticky top-0 z-30 border-b border-indigo-100">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white text-xl shadow-md">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-black bg-clip-text text-transparent bg-gradient-to-r from-indigo-700 to-purple-600 tracking-wide">
+                        課堂抽卡積分對戰
+                    </h1>
+                    <p class="text-xs text-slate-500 font-medium hidden sm:block">答題搶積分・神秘卡牌翻翻樂</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- 音效開關 -->
+                <button id="soundToggleBtn" onclick="toggleSound()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition flex items-center gap-2 shadow-sm" title="切換音效">
+                    <i id="soundIcon" class="fa-solid fa-volume-high text-indigo-600"></i>
+                    <span class="hidden sm:inline" id="soundText">音效開啟</span>
+                </button>
+
+                <!-- 戰況紀錄按鈕 -->
+                <button onclick="openHistoryModal()" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-sm transition flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>戰況紀錄</span>
+                    <span id="historyBadge" class="bg-amber-500 text-white text-xs px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+
+                <!-- 重置分數按鈕 -->
+                <button onclick="confirmResetScores()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-sm transition flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span class="hidden sm:inline">歸零分數</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-8">
+
+        <!-- 區塊 1：分隊積分榜 -->
+        <section class="bg-white/80 backdrop-blur-sm rounded-3xl p-5 sm:p-6 shadow-xl border border-white">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-trophy"></i>
+                    </span>
+                    <h2 class="text-xl sm:text-2xl font-black text-slate-800">隊伍積分戰況</h2>
+                </div>
+                <button onclick="openAddTeamModal()" class="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-sm sm:text-base shadow-md shadow-indigo-200 transition flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>新增隊伍</span>
+                </button>
+            </div>
+
+            <!-- 隊伍卡片網格 -->
+            <div id="teamsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                <!-- 動態渲染隊伍卡片 -->
+            </div>
+        </section>
+
+        <!-- 區塊 2：雙模式抽籤挑戰區 -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+            
+            <!-- 左側：抽學號回答題目 -->
+            <div class="bg-white rounded-3xl p-6 shadow-xl border border-indigo-50 flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-32 h-32 bg-blue-50 rounded-full opacity-70 pointer-events-none"></div>
+                
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-10 h-10 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-hashtag"></i>
+                            </span>
+                            <div>
+                                <h3 class="text-xl font-black text-slate-800">幸運學號抽籤</h3>
+                                <p class="text-xs text-slate-500 font-medium" id="studentPoolStatus">目前可抽人數：35 人</p>
+                            </div>
+                        </div>
+                        <button onclick="openStudentSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs sm:text-sm transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-gear"></i>
+                            <span>學號設定</span>
+                        </button>
+                    </div>
+
+                    <!-- 學號顯示螢幕 -->
+                    <div class="my-5 bg-gradient-to-b from-slate-900 to-slate-800 rounded-3xl p-6 sm:p-8 text-center shadow-inner border-4 border-slate-700 relative">
+                        <span class="inline-block px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-bold tracking-wider mb-2 border border-blue-400/30">
+                            LUCKY NUMBER
+                        </span>
+                        <div id="studentDisplay" class="text-6xl sm:text-7xl font-black text-white tracking-wider my-2 drop-shadow-[0_0_15px_rgba(59,130,246,0.6)]">
+                            ??
+                        </div>
+                        <p id="studentSubText" class="text-slate-400 text-sm font-medium mt-2">點擊下方按鈕抽出幸運兒！</p>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <button id="drawStudentBtn" onclick="drawStudentNumber()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.98] text-white font-black text-lg sm:text-xl shadow-lg shadow-blue-200 transition flex items-center justify-center gap-3">
+                        <i class="fa-solid fa-dice text-2xl"></i>
+                        <span>抽取幸運學號</span>
+                    </button>
+                    
+                    <!-- 快速獎勵入口 -->
+                    <button onclick="openTeamSelectForCard('學號挑戰成功')" class="w-full py-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-2 border-emerald-200 font-bold text-base transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span>回答正確！前往抽積分卡</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右側：抽特徵回答題目 -->
+            <div class="bg-white rounded-3xl p-6 shadow-xl border border-purple-50 flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-32 h-32 bg-purple-50 rounded-full opacity-70 pointer-events-none"></div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-10 h-10 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-user-check"></i>
+                            </span>
+                            <div>
+                                <h3 class="text-xl font-black text-slate-800">特徵點名搶答</h3>
+                                <p class="text-xs text-slate-500 font-medium" id="traitPoolStatus">題庫共有 16 項學生特徵</p>
+                            </div>
+                        </div>
+                        <button onclick="openTraitSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs sm:text-sm transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                            <span>管理特徵</span>
+                        </button>
+                    </div>
+
+                    <!-- 特徵顯示螢幕 -->
+                    <div class="my-5 bg-gradient-to-br from-purple-900 via-indigo-900 to-fuchsia-900 rounded-3xl p-6 sm:p-8 text-center shadow-inner border-4 border-purple-700/80 min-h-[188px] flex flex-col items-center justify-center relative">
+                        <span class="inline-block px-3 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-300 text-xs font-bold tracking-wider mb-3 border border-fuchsia-400/30">
+                            TARGET TRAIT
+                        </span>
+                        <div id="traitDisplay" class="text-2xl sm:text-3xl font-black text-white leading-snug px-2 drop-shadow-md">
+                            符合條件的同學請舉手！
+                        </div>
+                        <p id="traitSubText" class="text-purple-200/80 text-sm font-medium mt-3">符合特徵者皆可舉手搶答</p>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <button id="drawTraitBtn" onclick="drawStudentTrait()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-700 hover:to-fuchsia-700 active:scale-[0.98] text-white font-black text-lg sm:text-xl shadow-lg shadow-purple-200 transition flex items-center justify-center gap-3">
+                        <i class="fa-solid fa-bolt text-2xl"></i>
+                        <span>抽取學生特徵</span>
+                    </button>
+
+                    <!-- 快速獎勵入口 -->
+                    <button onclick="openTeamSelectForCard('特徵搶答成功')" class="w-full py-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-2 border-emerald-200 font-bold text-base transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span>搶答正確！前往抽積分卡</span>
+                    </button>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- ==================== MODAL 彈出視窗區 ==================== -->
+
+    <!-- 1. 選擇抽卡隊伍 Modal -->
+    <div id="selectTeamModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl animate-bounce-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-users text-indigo-600"></i>
+                    <span>哪一隊回答正確？</span>
+                </h3>
+                <button onclick="closeModal('selectTeamModal')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-slate-500 text-sm mb-5">請選擇要進行「抽積分卡」的隊伍：</p>
+            <div id="selectTeamList" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <!-- 動態渲染隊伍按鈕 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 華麗抽卡動畫 Modal -->
+    <div id="cardDrawModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+        <div class="max-w-4xl w-full text-center">
+            <!-- 頂部標題 -->
+            <div class="mb-6 sm:mb-8">
+                <span id="cardDrawTeamBadge" class="inline-block px-4 py-1.5 rounded-full text-white font-black text-base sm:text-lg shadow-lg mb-2">
+                    隊伍名稱
+                </span>
+                <h2 class="text-3xl sm:text-4xl font-black text-white tracking-wide drop-shadow-md">
+                    ✨ 請選擇一張神秘積分卡 ✨
+                </h2>
+                <p id="cardDrawHint" class="text-indigo-200 text-sm sm:text-base mt-2 font-medium">
+                    卡牌內含 1 至 3 分，點擊任意一張翻開！
+                </p>
+            </div>
+
+            <!-- 三張卡牌區 -->
+            <div id="cardsContainer" class="grid grid-cols-3 gap-3 sm:gap-6 max-w-3xl mx-auto h-56 sm:h-80 px-2">
+                <!-- 卡牌 0 -->
+                <div id="card-0" onclick="pickCard(0)" class="perspective-1000 w-full h-full">
+                    <div class="card-inner">
+                        <div class="card-back">
+                            <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-indigo-500/30 border-2 border-indigo-300 flex items-center justify-center mb-2 sm:mb-3">
+                                <i class="fa-solid fa-question text-2xl sm:text-4xl text-yellow-300"></i>
+                            </div>
+                            <span class="text-indigo-200 font-black text-sm sm:text-lg tracking-widest">神秘卡 A</span>
+                        </div>
+                        <div id="card-front-0" class="card-front tier-1">
+                            <!-- 動態填入內容 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 卡牌 1 -->
+                <div id="card-1" onclick="pickCard(1)" class="perspective-1000 w-full h-full">
+                    <div class="card-inner">
+                        <div class="card-back">
+                            <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-indigo-500/30 border-2 border-indigo-300 flex items-center justify-center mb-2 sm:mb-3">
+                                <i class="fa-solid fa-question text-2xl sm:text-4xl text-yellow-300"></i>
+                            </div>
+                            <span class="text-indigo-200 font-black text-sm sm:text-lg tracking-widest">神秘卡 B</span>
+                        </div>
+                        <div id="card-front-1" class="card-front tier-2">
+                            <!-- 動態填入內容 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 卡牌 2 -->
+                <div id="card-2" onclick="pickCard(2)" class="perspective-1000 w-full h-full">
+                    <div class="card-inner">
+                        <div class="card-back">
+                            <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-indigo-500/30 border-2 border-indigo-300 flex items-center justify-center mb-2 sm:mb-3">
+                                <i class="fa-solid fa-question text-2xl sm:text-4xl text-yellow-300"></i>
+                            </div>
+                            <span class="text-indigo-200 font-black text-sm sm:text-lg tracking-widest">神秘卡 C</span>
+                        </div>
+                        <div id="card-front-2" class="card-front tier-3">
+                            <!-- 動態填入內容 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部確認按鈕（翻牌後出現） -->
+            <div class="mt-8 h-14 flex items-center justify-center">
+                <button id="closeCardDrawBtn" onclick="finishCardDraw()" class="hidden px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-black text-lg sm:text-xl shadow-xl shadow-amber-500/30 transition transform hover:scale-105">
+                    <i class="fa-solid fa-check mr-2"></i>太棒了！收下積分
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 新增 / 編輯隊伍 Modal -->
+    <div id="teamFormModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-bounce-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="teamFormTitle" class="text-xl font-black text-slate-800">新增對戰隊伍</h3>
+                <button onclick="closeModal('teamFormModal')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">隊伍名稱</label>
+                    <input type="text" id="teamNameInput" placeholder="例如：男同學隊、閃電隊..." class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none font-bold">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">選擇代表顏色</label>
+                    <div id="colorPalette" class="grid grid-cols-6 gap-2">
+                        <!-- 動態渲染顏色選項 -->
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">選擇隊伍圖示</label>
+                    <div id="iconPalette" class="grid grid-cols-6 gap-2">
+                        <!-- 動態渲染圖示選項 -->
+                    </div>
+                </div>
+                <div class="pt-2 flex gap-3">
+                    <button onclick="closeModal('teamFormModal')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">取消</button>
+                    <button onclick="saveTeamForm()" class="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md">儲存隊伍</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 學號設定 Modal -->
+    <div id="studentSettingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-bounce-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-black text-slate-800">學號抽籤設定</h3>
+                <button onclick="closeModal('studentSettingsModal')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">起始學號</label>
+                        <input type="number" id="minStudentInput" min="1" max="999" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">結束學號</label>
+                        <input type="number" id="maxStudentInput" min="1" max="999" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">排除學號（缺席或空號，用逗號分隔）</label>
+                    <input type="text" id="excludeStudentInput" placeholder="例如：4, 13, 28" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium">
+                </div>
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>
+                        <span class="font-bold text-slate-800 text-sm block">不重複抽取模式</span>
+                        <span class="text-xs text-slate-500">開啟後，已抽過的學號不會重複出現</span>
+                    </div>
+                    <input type="checkbox" id="noRepeatStudentCheckbox" class="w-5 h-5 accent-indigo-600 rounded cursor-pointer">
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500 bg-blue-50 p-3 rounded-xl">
+                    <span id="drawnHistoryText">已抽出學號：無</span>
+                    <button onclick="resetDrawnStudents()" class="text-blue-600 font-bold hover:underline">重置已抽名單</button>
+                </div>
+                <div class="pt-2 flex gap-3">
+                    <button onclick="closeModal('studentSettingsModal')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">取消</button>
+                    <button onclick="saveStudentSettings()" class="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md">套用設定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 特徵題庫管理 Modal -->
+    <div id="traitSettingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl animate-bounce-in max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-black text-slate-800">管理學生特徵題庫</h3>
+                <button onclick="closeModal('traitSettingsModal')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <!-- 新增特徵輸入框 -->
+            <div class="flex gap-2 mb-4">
+                <input type="text" id="newTraitInput" placeholder="輸入新特徵，例如：穿白色運動鞋的同學" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:border-purple-500 outline-none font-medium" onkeypress="if(event.key==='Enter') addTrait()">
+                <button onclick="addTrait()" class="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold whitespace-nowrap">
+                    <i class="fa-solid fa-plus mr-1"></i>新增
+                </button>
+            </div>
+
+            <!-- 特徵列表 -->
+            <div id="traitListContainer" class="flex-1 overflow-y-auto space-y-2 pr-1 mb-4">
+                <!-- 動態渲染特徵項目 -->
+            </div>
+
+            <div class="flex justify-between items-center pt-3 border-t border-slate-100">
+                <button onclick="restoreDefaultTraits()" class="text-xs text-slate-500 hover:text-purple-600 font-bold">
+                    <i class="fa-solid fa-rotate-left mr-1"></i>恢復預設特徵庫
+                </button>
+                <button onclick="closeModal('traitSettingsModal')" class="px-6 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-sm">完成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. 戰況歷史紀錄 Modal -->
+    <div id="historyModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl animate-bounce-in max-h-[80vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-black text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-scroll text-amber-500"></i>
+                    <span>抽卡積分戰況紀錄</span>
+                </h3>
+                <button onclick="closeModal('historyModal')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="historyListContainer" class="flex-1 overflow-y-auto space-y-2.5 pr-1 mb-4">
+                <!-- 動態渲染紀錄 -->
+            </div>
+            <div class="flex justify-between items-center pt-3 border-t border-slate-100">
+                <button onclick="clearHistory()" class="text-xs text-rose-500 hover:underline font-bold">清空紀錄</button>
+                <button onclick="closeModal('historyModal')" class="px-6 py-2 rounded-xl bg-slate-800 text-white font-bold text-sm">關閉</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. 自訂確認對話框（取代系統原生 confirm） -->
+    <div id="customConfirmModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center animate-bounce-in">
+            <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto mb-3">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 id="confirmTitle" class="text-xl font-black text-slate-800 mb-2">確定要執行嗎？</h3>
+            <p id="confirmMessage" class="text-slate-500 text-sm mb-6">此動作將無法復原。</p>
+            <div class="flex gap-3">
+                <button onclick="closeModal('customConfirmModal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">取消</button>
+                <button id="confirmActionBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-md">確定執行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 8. 輕量提示 Toast -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /* ==================== 1. 音效合成器 (Web Audio API) ==================== */
+        const AudioEngine = {
+            ctx: null,
+            enabled: true,
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            // 滾動滴答聲
+            playTick(pitch = 600) {
+                if (!this.enabled) return;
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(pitch, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.06);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.06);
+                } catch (e) {}
+            },
+
+            // 抽中目標提示音
+            playWin() {
+                if (!this.enabled) return;
+                try {
+                    this.init();
+                    const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.08);
+                        gain.gain.setValueAtTime(0.15, this.ctx.currentTime + idx * 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.08 + 0.3);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(this.ctx.currentTime + idx * 0.08);
+                        osc.stop(this.ctx.currentTime + idx * 0.08 + 0.3);
+                    });
+                } catch (e) {}
+            },
+
+            // 翻卡與得分音效（依分數 1~3 變化華麗程度）
+            playCardReveal(points) {
+                if (!this.enabled) return;
+                try {
+                    this.init();
+                    const chord = points === 3 
+                        ? [523.25, 659.25, 783.99, 1046.50, 1318.51] // 金卡大三和弦高音
+                        : points === 2 
+                        ? [440, 554.37, 659.25, 880] // 銀卡
+                        : [392, 493.88, 587.33]; // 銅卡
+
+                    chord.forEach((freq, i) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = points === 3 ? 'triangle' : 'sine';
+                        osc.frequency.setValueAtTime(freq, this.ctx.currentTime + i * 0.07);
+                        gain.gain.setValueAtTime(0.18, this.ctx.currentTime + i * 0.07);
+                        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.07 + 0.45);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(this.ctx.currentTime + i * 0.07);
+                        osc.stop(this.ctx.currentTime + i * 0.07 + 0.45);
+                    });
+                } catch (e) {}
+            }
+        };
+
+        /* ==================== 2. 狀態管理與預設資料 ==================== */
+        const COLOR_THEMES = [
+            { id: 'blue', name: '活力藍', bg: 'from-blue-500 to-indigo-600', light: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', badge: 'bg-blue-600' },
+            { id: 'rose', name: '熱情紅', bg: 'from-rose-500 to-pink-600', light: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', badge: 'bg-rose-600' },
+            { id: 'emerald', name: '森林綠', bg: 'from-emerald-500 to-teal-600', light: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', badge: 'bg-emerald-600' },
+            { id: 'amber', name: '陽光橘', bg: 'from-amber-500 to-orange-600', light: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', badge: 'bg-amber-600' },
+            { id: 'purple', name: '魔幻紫', bg: 'from-purple-500 to-violet-600', light: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', badge: 'bg-purple-600' },
+            { id: 'cyan', name: '海洋青', bg: 'from-cyan-500 to-sky-600', light: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', badge: 'bg-cyan-600' }
+        ];
+
+        const TEAM_ICONS = [
+            'fa-mars', 'fa-venus', 'fa-fire', 'fa-bolt', 'fa-crown', 'fa-dragon',
+            'fa-rocket', 'fa-star', 'fa-shield-halved', 'fa-paw', 'fa-gem', 'fa-trophy'
+        ];
+
+        const DEFAULT_TRAITS = [
+            "戴眼鏡的同學",
+            "今天穿運動服的同學",
+            "班上的高個子同學",
+            "鉛筆盒裡有帶尺子的同學",
+            "今天穿白色襪子的同學",
+            "頭髮長度過肩的同學",
+            "桌上有放水壺的同學",
+            "坐在教室最前排的同學",
+            "坐在教室最後排的同學",
+            "用左手寫字的同學",
+            "今天有戴手錶的同學",
+            "衣領有領子的同學",
+            "學號是單數的同學",
+            "學號是雙數的同學",
+            "坐在靠窗戶那一排的同學",
+            "桌上有紅筆或螢光筆的同學"
+        ];
+
+        // 應用程式核心狀態
+        let appState = {
+            teams: [
+                { id: 't1', name: '男同學隊', score: 0, color: 'blue', icon: 'fa-mars' },
+                { id: 't2', name: '女同學隊', score: 0, color: 'rose', icon: 'fa-venus' }
+            ],
+            studentConfig: {
+                min: 1,
+                max: 35,
+                exclude: [],
+                noRepeat: true,
+                drawn: []
+            },
+            traits: [...DEFAULT_TRAITS],
+            history: [],
+            soundEnabled: true
+        };
+
+        // 暫存互動變數
+        let editingTeamId = null;
+        let selectedColor = 'blue';
+        let selectedIcon = 'fa-fire';
+        let currentDrawTeamId = null;
+        let currentDrawReason = '';
+        let cardDeck = [];
+        let cardPicked = false;
+        let isRolling = false;
+
+        /* ==================== 3. 初始化與 LocalStorage ==================== */
+        function loadState() {
+            try {
+                const saved = localStorage.getItem('classroom_card_battle_v1');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    appState = { ...appState, ...parsed };
+                }
+            } catch (e) {
+                console.error('讀取儲存資料失敗', e);
+            }
+            AudioEngine.enabled = appState.soundEnabled;
+            updateSoundUI();
+            renderTeams();
+            updateStudentPoolStatus();
+            updateTraitPoolStatus();
+            updateHistoryBadge();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem('classroom_card_battle_v1', JSON.stringify(appState));
+            } catch (e) {
+                console.error('儲存資料失敗', e);
+            }
+        }
+
+        /* ==================== 4. 隊伍積分系統 ==================== */
+        function getTheme(colorId) {
+            return COLOR_THEMES.find(c => c.id === colorId) || COLOR_THEMES[0];
+        }
+
+        function renderTeams() {
+            const container = document.getElementById('teamsContainer');
+            if (appState.teams.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center py-10 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
+                        <p class="text-slate-400 font-bold mb-3">目前沒有任何隊伍，請點擊右上角「新增隊伍」</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 找出最高分（大於0才顯示皇冠）
+            const maxScore = Math.max(...appState.teams.map(t => t.score));
+
+            container.innerHTML = appState.teams.map(team => {
+                const theme = getTheme(team.color);
+                const isLeading = maxScore > 0 && team.score === maxScore;
+
+                return `
+                    <div class="relative rounded-3xl bg-white border-2 ${theme.border} shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col justify-between group">
+                        <!-- 領先皇冠標記 -->
+                        ${isLeading ? `
+                            <div class="absolute top-3 right-3 bg-amber-400 text-amber-950 text-xs font-black px-2.5 py-1 rounded-full shadow-sm flex items-center gap-1 animate-bounce">
+                                <i class="fa-solid fa-crown"></i> 領先
+                            </div>
+                        ` : ''}
+
+                        <!-- 隊伍標頭 -->
+                        <div class="bg-gradient-to-r ${theme.bg} p-4 text-white flex items-center justify-between">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-lg">
+                                    <i class="fa-solid ${team.icon}"></i>
+                                </div>
+                                <h3 class="font-black text-lg sm:text-xl tracking-wide truncate max-w-[140px]" title="${team.name}">
+                                    ${team.name}
+                                </h3>
+                            </div>
+                            
+                            <!-- 編輯與刪除按鈕 -->
+                            <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition">
+                                <button onclick="openEditTeamModal('${team.id}')" class="w-7 h-7 rounded-lg bg-black/15 hover:bg-black/30 flex items-center justify-center text-xs" title="編輯隊伍">
+                                    <i class="fa-solid fa-pen"></i>
+                                </button>
+                                <button onclick="confirmDeleteTeam('${team.id}')" class="w-7 h-7 rounded-lg bg-black/15 hover:bg-rose-600 flex items-center justify-center text-xs" title="刪除隊伍">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 分數顯示區 -->
+                        <div class="p-5 text-center ${theme.light} flex-1 flex flex-col items-center justify-center">
+                            <span class="text-xs font-bold ${theme.text} uppercase tracking-widest mb-1">目前總積分</span>
+                            <div id="score-${team.id}" class="text-5xl sm:text-6xl font-black ${theme.text} my-1 transition-transform">
+                                ${team.score}
+                            </div>
+                        </div>
+
+                        <!-- 操作按鈕區 -->
+                        <div class="p-3 bg-white border-t border-slate-100 space-y-2">
+                            <!-- 直接抽積分卡按鈕 -->
+                            <button onclick="startCardDraw('${team.id}', '答題獎勵')" class="w-full py-2.5 rounded-xl bg-gradient-to-r ${theme.bg} hover:opacity-95 active:scale-95 text-white font-black text-sm shadow-sm transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-wand-sparkles"></i>
+                                <span>抽積分卡 (+1~3)</span>
+                            </button>
+
+                            <!-- 手動微調按鈕 -->
+                            <div class="flex items-center gap-2">
+                                <button onclick="adjustScore('${team.id}', -1)" class="flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-black text-sm transition">
+                                    -1 分
+                                </button>
+                                <button onclick="adjustScore('${team.id}', 1)" class="flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-600 font-black text-sm transition">
+                                    +1 分
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function adjustScore(teamId, delta) {
+            const team = appState.teams.find(t => t.id === teamId);
+            if (!team) return;
+            team.score = Math.max(0, team.score + delta);
+            AudioEngine.playTick(delta > 0 ? 750 : 400);
+            saveState();
+            renderTeams();
+        }
+
+        function openAddTeamModal() {
+            editingTeamId = null;
+            document.getElementById('teamFormTitle').innerText = '新增對戰隊伍';
+            document.getElementById('teamNameInput').value = '';
+            // 自動挑選尚未使用的顏色
+            const usedColors = appState.teams.map(t => t.color);
+            const unused = COLOR_THEMES.find(c => !usedColors.includes(c.id));
+            selectedColor = unused ? unused.id : 'emerald';
+            selectedIcon = 'fa-fire';
+            renderTeamFormOptions();
+            openModal('teamFormModal');
+        }
+
+        function openEditTeamModal(teamId) {
+            const team = appState.teams.find(t => t.id === teamId);
+            if (!team) return;
+            editingTeamId = teamId;
+            document.getElementById('teamFormTitle').innerText = '編輯隊伍資訊';
+            document.getElementById('teamNameInput').value = team.name;
+            selectedColor = team.color;
+            selectedIcon = team.icon;
+            renderTeamFormOptions();
+            openModal('teamFormModal');
+        }
+
+        function renderTeamFormOptions() {
+            document.getElementById('colorPalette').innerHTML = COLOR_THEMES.map(c => `
+                <button type="button" onclick="selectedColor='${c.id}'; renderTeamFormOptions();" class="h-10 rounded-xl bg-gradient-to-br ${c.bg} flex items-center justify-center text-white transition transform ${selectedColor === c.id ? 'ring-4 ring-offset-2 ring-slate-800 scale-105' : 'opacity-75 hover:opacity-100'}">
+                    ${selectedColor === c.id ? '<i class="fa-solid fa-check"></i>' : ''}
+                </button>
+            `).join('');
+
+            document.getElementById('iconPalette').innerHTML = TEAM_ICONS.map(ic => `
+                <button type="button" onclick="selectedIcon='${ic}'; renderTeamFormOptions();" class="h-10 rounded-xl border-2 flex items-center justify-center text-lg transition ${selectedIcon === ic ? 'border-indigo-600 bg-indigo-50 text-indigo-600 font-bold' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}">
+                    <i class="fa-solid ${ic}"></i>
+                </button>
+            `).join('');
+        }
+
+        function saveTeamForm() {
+            const name = document.getElementById('teamNameInput').value.trim();
+            if (!name) {
+                showToast('請輸入隊伍名稱！', 'error');
+                return;
+            }
+            if (editingTeamId) {
+                const team = appState.teams.find(t => t.id === editingTeamId);
+                if (team) {
+                    team.name = name;
+                    team.color = selectedColor;
+                    team.icon = selectedIcon;
+                }
+                showToast('隊伍資訊已更新');
+            } else {
+                appState.teams.push({
+                    id: 't_' + Date.now(),
+                    name,
+                    score: 0,
+                    color: selectedColor,
+                    icon: selectedIcon
+                });
+                showToast(`已新增隊伍「${name}」`);
+            }
+            saveState();
+            renderTeams();
+            closeModal('teamFormModal');
+        }
+
+        function confirmDeleteTeam(teamId) {
+            if (appState.teams.length <= 1) {
+                showToast('至少需要保留一個隊伍喔！', 'error');
+                return;
+            }
+            const team = appState.teams.find(t => t.id === teamId);
+            showConfirm(`刪除「${team.name}」？`, '刪除後該隊伍積分將一併移除。', () => {
+                appState.teams = appState.teams.filter(t => t.id !== teamId);
+                saveState();
+                renderTeams();
+                showToast('已刪除隊伍');
+            });
+        }
+
+        function confirmResetScores() {
+            showConfirm('歸零所有隊伍分數？', '所有隊伍的積分將重新從 0 分開始計算。', () => {
+                appState.teams.forEach(t => t.score = 0);
+                saveState();
+                renderTeams();
+                showToast('所有隊伍分數已歸零！');
+            });
+        }
+
+        /* ==================== 5. 抽學號系統 ==================== */
+        function getAvailableStudents() {
+            const { min, max, exclude, noRepeat, drawn } = appState.studentConfig;
+            const pool = [];
+            for (let i = min; i <= max; i++) {
+                if (exclude.includes(i)) continue;
+                if (noRepeat && drawn.includes(i)) continue;
+                pool.push(i);
+            }
+            return pool;
+        }
+
+        function updateStudentPoolStatus() {
+            const pool = getAvailableStudents();
+            const totalValid = [];
+            for (let i = appState.studentConfig.min; i <= appState.studentConfig.max; i++) {
+                if (!appState.studentConfig.exclude.includes(i)) totalValid.push(i);
+            }
+            const statusEl = document.getElementById('studentPoolStatus');
+            if (appState.studentConfig.noRepeat) {
+                statusEl.innerText = `剩餘可抽：${pool.length} / ${totalValid.length} 人（不重複模式）`;
+            } else {
+                statusEl.innerText = `班級總人數：${totalValid.length} 人（可重複抽取）`;
+            }
+        }
+
+        function drawStudentNumber() {
+            if (isRolling) return;
+            let pool = getAvailableStudents();
+
+            if (pool.length === 0) {
+                showToast('所有學號都已抽過一輪囉！已自動為您重置名單。', 'info');
+                appState.studentConfig.drawn = [];
+                saveState();
+                pool = getAvailableStudents();
+                if (pool.length === 0) {
+                    showToast('沒有可用的學號，請檢查學號範圍設定！', 'error');
+                    return;
+                }
+            }
+
+            isRolling = true;
+            const display = document.getElementById('studentDisplay');
+            const subText = document.getElementById('studentSubText');
+            subText.innerText = '正在搜尋幸運同學...';
+
+            let ticks = 0;
+            const totalTicks = 22;
+            const interval = setInterval(() => {
+                const randomPreview = pool[Math.floor(Math.random() * pool.length)];
+                display.innerText = String(randomPreview).padStart(2, '0');
+                AudioEngine.playTick(500 + ticks * 15);
+                ticks++;
+
+                if (ticks >= totalTicks) {
+                    clearInterval(interval);
+                    const finalNumber = pool[Math.floor(Math.random() * pool.length)];
+                    display.innerText = String(finalNumber).padStart(2, '0');
+                    display.classList.remove('animate-bounce-in');
+                    void display.offsetWidth; // 觸發重繪
+                    display.classList.add('animate-bounce-in');
+
+                    subText.innerText = `🎉 請 ${finalNumber} 號同學準備回答問題！`;
+                    AudioEngine.playWin();
+
+                    if (appState.studentConfig.noRepeat && !appState.studentConfig.drawn.includes(finalNumber)) {
+                        appState.studentConfig.drawn.push(finalNumber);
+                        saveState();
+                    }
+                    updateStudentPoolStatus();
+                    isRolling = false;
+                }
+            }, 55);
+        }
+
+        function openStudentSettingsModal() {
+            const cfg = appState.studentConfig;
+            document.getElementById('minStudentInput').value = cfg.min;
+            document.getElementById('maxStudentInput').value = cfg.max;
+            document.getElementById('excludeStudentInput').value = cfg.exclude.join(', ');
+            document.getElementById('noRepeatStudentCheckbox').checked = cfg.noRepeat;
+            document.getElementById('drawnHistoryText').innerText = cfg.drawn.length > 0 
+                ? `已抽出：${cfg.drawn.join(', ')}` 
+                : '已抽出學號：無';
+            openModal('studentSettingsModal');
+        }
+
+        function resetDrawnStudents() {
+            appState.studentConfig.drawn = [];
+            saveState();
+            updateStudentPoolStatus();
+            document.getElementById('drawnHistoryText').innerText = '已抽出學號：無';
+            showToast('已重置抽籤名單');
+        }
+
+        function saveStudentSettings() {
+            const min = parseInt(document.getElementById('minStudentInput').value) || 1;
+            const max = parseInt(document.getElementById('maxStudentInput').value) || 35;
+            if (min >= max) {
+                showToast('起始學號必須小於結束學號！', 'error');
+                return;
+            }
+            const excludeRaw = document.getElementById('excludeStudentInput').value;
+            const exclude = excludeRaw.split(/[,，\s]+/)
+                .map(n => parseInt(n.trim()))
+                .filter(n => !isNaN(n));
+
+            appState.studentConfig.min = min;
+            appState.studentConfig.max = max;
+            appState.studentConfig.exclude = exclude;
+            appState.studentConfig.noRepeat = document.getElementById('noRepeatStudentCheckbox').checked;
+
+            saveState();
+            updateStudentPoolStatus();
+            closeModal('studentSettingsModal');
+            showToast('學號設定已儲存');
+        }
+
+        /* ==================== 6. 抽特徵系統 ==================== */
+        function updateTraitPoolStatus() {
+            document.getElementById('traitPoolStatus').innerText = `題庫共有 ${appState.traits.length} 項學生特徵`;
+        }
+
+        function drawStudentTrait() {
+            if (isRolling) return;
+            if (appState.traits.length === 0) {
+                showToast('特徵題庫是空的，請先新增特徵項目！', 'error');
+                return;
+            }
+
+            isRolling = true;
+            const display = document.getElementById('traitDisplay');
+            const subText = document.getElementById('traitSubText');
+            subText.innerText = '正在鎖定目標特徵...';
+
+            let ticks = 0;
+            const totalTicks = 20;
+            const interval = setInterval(() => {
+                const randTrait = appState.traits[Math.floor(Math.random() * appState.traits.length)];
+                display.innerText = randTrait;
+                AudioEngine.playTick(450 + ticks * 18);
+                ticks++;
+
+                if (ticks >= totalTicks) {
+                    clearInterval(interval);
+                    const finalTrait = appState.traits[Math.floor(Math.random() * appState.traits.length)];
+                    display.innerText = `「${finalTrait}」`;
+                    display.classList.remove('animate-bounce-in');
+                    void display.offsetWidth;
+                    display.classList.add('animate-bounce-in');
+
+                    subText.innerText = '⚡ 符合條件的同學快舉手搶答！';
+                    AudioEngine.playWin();
+                    isRolling = false;
+                }
+            }, 65);
+        }
+
+        function openTraitSettingsModal() {
+            renderTraitList();
+            openModal('traitSettingsModal');
+        }
+
+        function renderTraitList() {
+            const container = document.getElementById('traitListContainer');
+            if (appState.traits.length === 0) {
+                container.innerHTML = `<p class="text-center text-slate-400 py-6 font-medium">目前沒有特徵項目，請從上方新增</p>`;
+                return;
+            }
+            container.innerHTML = appState.traits.map((trait, index) => `
+                <div class="flex items-center justify-between bg-slate-50 hover:bg-purple-50/60 px-4 py-2.5 rounded-xl border border-slate-200 transition">
+                    <span class="font-bold text-slate-700 text-sm">${index + 1}. ${trait}</span>
+                    <button onclick="deleteTrait(${index})" class="text-slate-400 hover:text-rose-600 p-1 transition" title="刪除此特徵">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addTrait() {
+            const input = document.getElementById('newTraitInput');
+            const val = input.value.trim();
+            if (!val) return;
+            appState.traits.unshift(val);
+            input.value = '';
+            saveState();
+            renderTraitList();
+            updateTraitPoolStatus();
+            showToast('已新增特徵項目');
+        }
+
+        function deleteTrait(index) {
+            appState.traits.splice(index, 1);
+            saveState();
+            renderTraitList();
+            updateTraitPoolStatus();
+        }
+
+        function restoreDefaultTraits() {
+            appState.traits = [...DEFAULT_TRAITS];
+            saveState();
+            renderTraitList();
+            updateTraitPoolStatus();
+            showToast('已恢復預設特徵庫');
+        }
+
+        /* ==================== 7. 華麗抽卡積分系統 (1-3 分) ==================== */
+        function openTeamSelectForCard(reason) {
+            if (appState.teams.length === 0) {
+                showToast('請先建立隊伍！', 'error');
+                return;
+            }
+            currentDrawReason = reason;
+            const list = document.getElementById('selectTeamList');
+            list.innerHTML = appState.teams.map(team => {
+                const theme = getTheme(team.color);
+                return `
+                    <button onclick="closeModal('selectTeamModal'); startCardDraw('${team.id}', '${reason}')" class="p-4 rounded-2xl bg-gradient-to-r ${theme.bg} hover:opacity-95 active:scale-95 text-white font-black text-lg shadow-md flex items-center justify-between transition">
+                        <span class="flex items-center gap-2.5">
+                            <i class="fa-solid ${team.icon}"></i>
+                            <span>${team.name}</span>
+                        </span>
+                        <span class="bg-white/25 px-2.5 py-0.5 rounded-lg text-sm">${team.score} 分</span>
+                    </button>
+                `;
+            }).join('');
+            openModal('selectTeamModal');
+        }
+
+        function startCardDraw(teamId, reason = '答題獎勵') {
+            const team = appState.teams.find(t => t.id === teamId);
+            if (!team) return;
+
+            currentDrawTeamId = teamId;
+            currentDrawReason = reason;
+            cardPicked = false;
+
+            // 設定隊伍徽章外觀
+            const theme = getTheme(team.color);
+            const badge = document.getElementById('cardDrawTeamBadge');
+            badge.className = `inline-block px-5 py-1.5 rounded-full text-white font-black text-base sm:text-lg shadow-lg mb-2 bg-gradient-to-r ${theme.bg}`;
+            badge.innerHTML = `<i class="fa-solid ${team.icon} mr-2"></i>${team.name} 的抽卡機會`;
+
+            document.getElementById('cardDrawHint').innerText = '三張卡牌分別藏有 1 分、2 分、3 分，點擊任意一張翻開！';
+            document.getElementById('closeCardDrawBtn').classList.add('hidden');
+
+            // 洗牌機制：確保三張卡分別為 [1, 2, 3] 分並隨機打亂（充滿公平與驚喜感）
+            cardDeck = [1, 2, 3].sort(() => Math.random() - 0.5);
+
+            // 重置三張卡牌狀態與渲染正面內容
+            for (let i = 0; i < 3; i++) {
+                const cardEl = document.getElementById(`card-${i}`);
+                cardEl.classList.remove('card-flipped', 'opacity-60', 'scale-95');
+                
+                const pts = cardDeck[i];
+                const frontEl = document.getElementById(`card-front-${i}`);
+                frontEl.className = `card-front tier-${pts}`;
+
+                const tierInfo = pts === 3 
+                    ? { label: '傳說金卡', icon: 'fa-crown', stars: '★★★', desc: '超級大獎！' }
+                    : pts === 2 
+                    ? { label: '稀有銀卡', icon: 'fa-gem', stars: '★★', desc: '太棒了！' }
+                    : { label: '幸運銅卡', icon: 'fa-star', stars: '★', desc: '穩穩得分！' };
+
+                frontEl.innerHTML = `
+                    <div class="text-xs sm:text-sm font-black tracking-widest opacity-80 mb-1">${tierInfo.label}</div>
+                    <div class="text-amber-500 text-sm sm:text-lg mb-2">${tierInfo.stars}</div>
+                    <div class="w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-white/80 shadow-inner flex items-center justify-center mb-2">
+                        <i class="fa-solid ${tierInfo.icon} text-2xl sm:text-4xl ${pts === 3 ? 'text-amber-500' : pts === 2 ? 'text-blue-600' : 'text-slate-600'}"></i>
+                    </div>
+                    <div class="text-4xl sm:text-6xl font-black tracking-tight my-1">+${pts}</div>
+                    <div class="text-xs sm:text-sm font-bold opacity-85">積分</div>
+                `;
+            }
+
+            openModal('cardDrawModal');
+            AudioEngine.playTick(800);
+        }
+
+        function pickCard(index) {
+            if (cardPicked) return;
+            cardPicked = true;
+
+            const chosenPoints = cardDeck[index];
+            const chosenCard = document.getElementById(`card-${index}`);
+            chosenCard.classList.add('card-flipped');
+
+            // 播放翻牌音效
+            AudioEngine.playCardReveal(chosenPoints);
+
+            // 若抽中 2 或 3 分，發射紙花特效
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: chosenPoints === 3 ? 130 : chosenPoints === 2 ? 70 : 35,
+                    spread: 75,
+                    origin: { y: 0.6 }
+                });
+            }
+
+            // 0.8 秒後翻開另外兩張卡讓學生看看「差點抽到什麼」（增加課堂刺激感）
+            setTimeout(() => {
+                for (let i = 0; i < 3; i++) {
+                    if (i !== index) {
+                        const otherCard = document.getElementById(`card-${i}`);
+                        otherCard.classList.add('card-flipped', 'opacity-60', 'scale-95');
+                    }
+                }
+            }, 800);
+
+            // 更新分數與歷史紀錄
+            const team = appState.teams.find(t => t.id === currentDrawTeamId);
+            if (team) {
+                team.score += chosenPoints;
+                const now = new Date();
+                const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                appState.history.unshift({
+                    time: timeStr,
+                    teamName: team.name,
+                    teamColor: team.color,
+                    points: chosenPoints,
+                    reason: currentDrawReason
+                });
+                if (appState.history.length > 50) appState.history.pop();
+                
+                saveState();
+                renderTeams();
+                updateHistoryBadge();
+
+                document.getElementById('cardDrawHint').innerHTML = 
+                    `<span class="text-yellow-300 font-black text-lg sm:text-xl">🎊 恭喜「${team.name}」獲得 +${chosenPoints} 分！</span>`;
+            }
+
+            // 顯示收下積分按鈕
+            setTimeout(() => {
+                document.getElementById('closeCardDrawBtn').classList.remove('hidden');
+            }, 500);
+        }
+
+        function finishCardDraw() {
+            closeModal('cardDrawModal');
+        }
+
+        /* ==================== 8. 歷史紀錄與輔助功能 ==================== */
+        function updateHistoryBadge() {
+            document.getElementById('historyBadge').innerText = appState.history.length;
+        }
+
+        function openHistoryModal() {
+            const container = document.getElementById('historyListContainer');
+            if (appState.history.length === 0) {
+                container.innerHTML = `<p class="text-center text-slate-400 py-8 font-medium">尚無抽卡得分紀錄</p>`;
+            } else {
+                container.innerHTML = appState.history.map(item => {
+                    const theme = getTheme(item.teamColor);
+                    const badgeStyle = item.points === 3 
+                        ? 'bg-amber-100 text-amber-800 border-amber-300' 
+                        : item.points === 2 
+                        ? 'bg-blue-100 text-blue-800 border-blue-300' 
+                        : 'bg-slate-100 text-slate-700 border-slate-300';
+
+                    return `
+                        <div class="flex items-center justify-between bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <span class="text-xs font-bold text-slate-400">${item.time}</span>
+                                <span class="px-2.5 py-0.5 rounded-lg text-xs font-black text-white ${theme.badge}">${item.teamName}</span>
+                                <span class="text-xs text-slate-500 font-medium">${item.reason}</span>
+                            </div>
+                            <span class="px-3 py-1 rounded-xl text-sm font-black border ${badgeStyle}">
+                                +${item.points} 分
+                            </span>
+                        </div>
+                    `;
+                }).join('');
+            }
+            openModal('historyModal');
+        }
+
+        function clearHistory() {
+            appState.history = [];
+            saveState();
+            updateHistoryBadge();
+            openHistoryModal();
+            showToast('戰況紀錄已清空');
+        }
+
+        function toggleSound() {
+            appState.soundEnabled = !appState.soundEnabled;
+            AudioEngine.enabled = appState.soundEnabled;
+            saveState();
+            updateSoundUI();
+            if (appState.soundEnabled) AudioEngine.playTick(700);
+        }
+
+        function updateSoundUI() {
+            const icon = document.getElementById('soundIcon');
+            const text = document.getElementById('soundText');
+            if (appState.soundEnabled) {
+                icon.className = 'fa-solid fa-volume-high text-indigo-600';
+                text.innerText = '音效開啟';
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-400';
+                text.innerText = '靜音模式';
+            }
+        }
+
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function showConfirm(title, message, onConfirm) {
+            document.getElementById('confirmTitle').innerText = title;
+            document.getElementById('confirmMessage').innerText = message;
+            const btn = document.getElementById('confirmActionBtn');
+            btn.onclick = () => {
+                closeModal('customConfirmModal');
+                onConfirm();
+            };
+            openModal('customConfirmModal');
+        }
+
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-blue-600' : 'bg-slate-800';
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-2xl shadow-lg font-bold text-sm flex items-center gap-2 animate-bounce-in`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i><span>${msg}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // 網頁載入後初始化
+        window.addEventListener('DOMContentLoaded', loadState);
+    </script>
+</body>
+</html>
